@@ -54,8 +54,17 @@ module RequestValidation
           {% field.raise "Duplicate field: #{name}" %}
         {% end %}
         {% names << name %}
-        {% unless field.args[1].is_a?(Path) && ["String", "Int32", "Int64", "Float64", "Bool"].includes?(field.args[1].resolve.stringify) %}
-          {% field.raise "Supported field types: String, Int32, Int64, Float64, Bool" %}
+        {% unless field.args[1].is_a?(Path) || field.args[1].is_a?(Generic) %}
+          {% field.raise "Supported field types: scalar, JSON::Any, Array(scalar), or a Contract" %}
+        {% end %}
+        {% resolved = field.args[1].resolve %}
+        {% scalar = ["String", "Int32", "Int64", "Float64", "Bool", "JSON::Any"] %}
+        {% supported = scalar.includes?(resolved.stringify) || resolved < RequestValidation::Contract %}
+        {% if resolved < Array %}
+          {% supported = scalar.includes?(resolved.type_vars.first.stringify) %}
+        {% end %}
+        {% unless supported %}
+          {% field.raise "Supported field types: scalar, JSON::Any, Array(scalar), or a Contract" %}
         {% end %}
         {% for option in (field.named_args || [] of Nil) %}
           {% unless option.name == "nullable" && ["true", "false"].includes?(option.value.stringify) %}
@@ -83,12 +92,12 @@ module RequestValidation
       # Slots only exist during a validation call and never escape into output.
       private struct State
         {% for field in fields %}
-          getter {{field.args[0].id}} : RequestValidation::Field({{field.args[1]}})
+          getter {{field.args[0].id}} : RequestValidation::Field({{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }})
         {% end %}
 
         def initialize(
           {% for field in fields %}
-            @{{field.args[0].id}} : RequestValidation::Field({{field.args[1]}}),
+            @{{field.args[0].id}} : RequestValidation::Field({{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }}),
           {% end %}
         )
         end
@@ -98,9 +107,23 @@ module RequestValidation
         {% for field in fields %}
           {% nullable_option = (field.named_args || [] of Nil).find { |option| option.name == "nullable" } %}
           {% nullable = nullable_option && nullable_option.value || false %}
-          getter {{field.args[0].id}} : {{field.args[1]}}{{ "?".id if field.name == "optional" || nullable }}
+          getter {{field.args[0].id}} : {{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }}{{ "?".id if field.name == "optional" || nullable }}
           getter? {{field.args[0].id}}_present : Bool
         {% end %}
+
+        def to_input : RequestValidation::Input
+          input = RequestValidation::Input.new
+          {% for field in fields %}
+            if {{field.args[0].id}}_present?
+              {% if field.args[1].resolve < RequestValidation::Contract %}
+                input[{{field.args[0].id.stringify}}] = JSON.parse(@{{field.args[0].id}}.try(&.to_input).to_json)
+              {% else %}
+                input[{{field.args[0].id.stringify}}] = JSON.parse(@{{field.args[0].id}}.to_json)
+              {% end %}
+            end
+          {% end %}
+          input
+        end
 
         def initialize(state : State)
           {% for field in fields %}
@@ -112,7 +135,7 @@ module RequestValidation
         end
       end
 
-      private def validate(input : RequestValidation::Input, mode : RequestValidation::Mode) : RequestValidation::Result(Output)
+      def validate(input : RequestValidation::Input, mode : RequestValidation::Mode) : RequestValidation::Result(Output)
         errors = RequestValidation::Errors.new
         if @unknown_keys.reject?
           input.each_key do |key|
