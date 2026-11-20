@@ -1,0 +1,188 @@
+# request_validation
+
+面向 Crystal 请求边界的契约校验库。通过声明生成静态类型的输出，提供必填与可选字段、来源明确的类型转换、结构化错误和跨字段规则。
+
+需要 Crystal 1.22 或更高的 1.x 版本，仅使用标准库，无第三方运行依赖。当前版本为 0.1.0，接口可能调整。
+
+## 安装
+
+在应用的 `shard.yml` 中加入：
+
+```yaml
+dependencies:
+  request_validation:
+    github: shootingfly/request-validation
+    branch: main
+```
+
+仓库当前为私有，安装时需要有仓库读取权限。也可以使用下面的本地路径依赖。
+
+## 本地使用
+
+本目录是独立的 shard，可单独移出或作为独立仓库使用。在应用的 `shard.yml` 中声明本地路径：
+
+```yaml
+dependencies:
+  request_validation:
+    path: /absolute/path/to/request-validation
+```
+
+执行 `shards install` 后引入：
+
+```crystal
+require "request_validation"
+
+class RegisterContract < RequestValidation::Contract
+  schema do
+    required :email, String
+    required :password, String
+    required :password_confirmation, String
+    optional :age, Int32
+    optional :nickname, String, nullable: true
+  end
+
+  rule :password_confirmation, :password do |confirmation, password, errors|
+    errors.add(:password_confirmation, :does_not_match) unless confirmation == password
+  end
+
+  rule :age do |age, errors|
+    errors.add(:age, :too_young) if age && age < 18
+  end
+end
+
+result = RegisterContract.new.from_params({
+  "email"                 => "alice@example.com",
+  "password"              => "a-long-password",
+  "password_confirmation" => "a-long-password",
+  "age"                   => "20",
+})
+
+if result.success?
+  input = result.value!     # RegisterContract::Output
+  input.email              # String
+  input.age                # Int32?
+  input.nickname           # String?
+  input.nickname_present?  # Bool
+else
+  puts result.errors.to_json
+end
+```
+
+示例不自带邮箱格式或密码强度检查；需要的业务约束写在规则中。可直接运行 `make example`。
+
+## 字段语义
+
+类型参数支持 `String`、`Int32`、`Int64`、`Float64` 和 `Bool`，以及解析到这些类型的别名。可空性使用 `nullable: true` 声明，不在类型参数中使用 `T?`。
+
+| 声明 | 缺失 | 显式空值 | 输出类型 |
+| --- | --- | --- | --- |
+| `required :age, Int32` | 报错 | 报错 | `Int32` |
+| `required :age, Int32, nullable: true` | 报错 | 通过 | `Int32?` |
+| `optional :age, Int32` | 通过 | 报错 | `Int32?` |
+| `optional :age, Int32, nullable: true` | 通过 | 通过 | `Int32?` |
+
+每个字段都生成 `<字段名>_present?` 方法，以区分字段缺失和显式空值。`false`、`0`、空字符串均为有效值；库不自动去除空白，也不把空字符串变成空值。必填只检查存在性。
+
+## 输入和转换
+
+`from_params` 接受标准库的 `HTTP::Params`（HTTP 为 Hypertext Transfer Protocol，超文本传输协议）或键为字符串、值为字符串或字符串数组的字典。数组恰好包含一个值时取该值；零个或多个值返回 `multiple_values`，不静默选择第一个或最后一个值。
+
+`from_json` 接受 JSON（JavaScript Object Notation，JavaScript 对象表示法）字符串或已解析的标准库动态值对象。根节点必须是对象。解析失败返回根错误，字段错误会尽量完整收集。
+
+| 目标类型 | 表单和查询参数 | 结构化请求体 |
+| --- | --- | --- |
+| `String` | 保留字符串 | 只接受字符串 |
+| `Int32` / `Int64` | 完整十进制整数字符串，允许正负号和前导零 | 只接受范围内的原生整数，不截断浮点数 |
+| `Float64` | 十进制或指数形式字符串 | 接受原生整数、浮点数 |
+| `Bool` | 仅接受小写 `"true"` / `"false"` | 只接受原生布尔值 |
+
+整数溢出、浮点溢出和非有限浮点值均返回错误。整数转浮点数遵循 `Float64` 的精度限制，不适合表示精确金额。
+
+未知字段默认返回 `unexpected_key`。显式忽略未知字段：
+
+```crystal
+contract = RegisterContract.new(unknown_keys: :strip)
+```
+
+库不会修改调用方传入的字典。
+
+## 规则
+
+`rule` 的符号参数是依赖字段；块参数按相同顺序接收转换后的值，最后一个参数是本条规则的上下文。
+
+必填且不可空字段直接传递 `T`，可选或可空字段传递 `T?`。只有依赖字段均通过存在性、空值和类型检查时才执行规则；缺失的可选字段属于合法状态，会以 `nil` 传入规则。
+
+```crystal
+class LoginContract < RequestValidation::Contract
+  schema do
+    optional :login, String
+    optional :password, String
+  end
+
+  rule :login, :password do |login, password, errors|
+    if errors.present?(:login) && !errors.present?(:password)
+      errors.add(:password, :required_with_login)
+    end
+  end
+end
+```
+
+`present?` 仅能查询当前规则声明的依赖字段。对可空字段，该方法可区分缺失与显式空值。
+
+规则按声明顺序执行；一条规则的业务错误不阻止后续规则。规则可以调用普通实例方法。无依赖规则使用 `rule do |errors| ... end`，整体错误使用 `errors.base(:code)`。规则的编程异常继续抛出，不伪装成参数错误。
+
+如需构造器依赖，直接定义自己的构造器并调用 `super`：
+
+```crystal
+def initialize(@minimum_age : Int32, unknown_keys : RequestValidation::UnknownKeys = :reject)
+  super(unknown_keys: unknown_keys)
+end
+```
+
+规则依赖未知字段、字段重复、未知声明选项、错误块参数数量、不支持的字段类型会在编译期报错。当前只支持直接继承 `RequestValidation::Contract`，不支持契约之间继承。
+
+## 结果与错误
+
+结果类型是 `RequestValidation::Result(具体契约::Output)`，提供 `success?`、`failure?`、`value!` 和 `errors`。校验失败时不构造输出，调用 `value!` 会抛出 `RequestValidation::InvalidResultError`。
+
+错误包含路径 `path`、稳定错误码 `code`、文案参数 `params`。路径由字符串字段名与整数下标组成，空路径表示整体错误。内置错误不会保存原始输入值或文案，调用方负责翻译和展示。
+
+```json
+{
+  "path": ["age"],
+  "code": "invalid_type",
+  "params": {"expected": "Int32"}
+}
+```
+
+| 内置错误码 | 含义 |
+| --- | --- |
+| `missing` | 缺少必填字段 |
+| `null_not_allowed` | 字段不允许显式空值 |
+| `invalid_type` | 类型错误、转换失败或数值超出范围 |
+| `multiple_values` | 标量参数没有恰好一个值 |
+| `unexpected_key` | 出现未知字段 |
+| `invalid_json` | 请求体格式错误 |
+| `expected_object` | 请求体根节点不是对象 |
+
+自定义规则可添加自己的错误码及文案参数：
+
+```crystal
+errors.add(:age, :too_young,
+  {"limit" => 18_i64} of String => RequestValidation::ErrorParam)
+```
+
+`ErrorParam` 支持字符串、`Int64`、`Float64` 和布尔值。自定义错误也可以使用完整路径；第一版只支持声明顶层标量字段，嵌套字段解析尚未实现。
+
+## 实现与测试
+
+契约宏生成独立的输出结构和字段处理代码；普通代码负责输入适配、类型转换、字段状态和错误收集。中间状态只存在于单次校验中；失败字段不会迫使必填输出退化成可空类型。
+
+```sh
+make check
+make example
+```
+
+测试覆盖存在性、空值、所有转换类型、数值边界、重复参数、错误序列化、规则依赖和调用隔离。编译测试同时验证合法类型化调用能编译、错误类型和非法声明不能编译。
+
+当前不包含默认值、内置长度与格式约束、嵌套对象与数组声明、自定义转换器、外部查询阶段、多语言消息和框架中间件。
