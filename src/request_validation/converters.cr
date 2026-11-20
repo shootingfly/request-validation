@@ -1,5 +1,9 @@
 module RequestValidation
   module Converters
+    def self.convert(value : JSON::Any, type : JSON::Any.class, mode : Mode) : JSON::Any
+      value
+    end
+
     INTEGER = /\A[+-]?[0-9]+\z/
     FLOAT   = /\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/
 
