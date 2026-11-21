@@ -69,3 +69,19 @@ describe "cross-field rules" do
     result.errors.map(&.code).should eq([:too_young])
   end
 end
+
+describe RequestValidation::SourcedInput do
+  it "runs cross-field rules once with values decoded by their source" do
+    contract = RangeContract.new
+    input = RequestValidation::SourcedInput.new(
+      JSON.parse(%({"minimum":"1","maximum":2,"reason":null})).as_h,
+      {"minimum" => RequestValidation::Mode::Params})
+    result = contract.from_sources(input)
+    result.errors.map(&.code).should eq([:cannot_clear])
+    contract.calls.should eq([:range, :positive, :reason])
+    input = RequestValidation::SourcedInput.new(
+      JSON.parse(%({"minimum":1,"maximum":"2"})).as_h,
+      {"minimum" => RequestValidation::Mode::Params})
+    contract.from_sources(input).errors.map(&.code).should contain(:invalid_type)
+  end
+end
