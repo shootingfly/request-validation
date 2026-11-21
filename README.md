@@ -11,8 +11,8 @@
 ```yaml
 dependencies:
   request_validation:
-    github: shootingfly/request-validation
-    branch: main
+    git: git@github.com:shootingfly/request-validation.git
+    version: 0.1.0
 ```
 
 仓库当前为私有，安装时需要有仓库读取权限。也可以使用下面的本地路径依赖。
@@ -209,7 +209,7 @@ make example
 
 测试覆盖存在性、空值、所有转换类型、数值边界、重复参数、错误序列化、规则依赖和调用隔离。编译测试同时验证合法类型化调用能编译、错误类型和非法声明不能编译。
 
-当前不包含默认值、内置长度与格式约束、对象数组、多维数组、自定义转换器、外部查询阶段、多语言消息和框架中间件。
+当前不包含默认值、内置格式约束、对象数组、多维数组、自定义转换器、外部查询阶段、多语言消息和框架中间件。
 
 ## 数组与嵌套契约
 
