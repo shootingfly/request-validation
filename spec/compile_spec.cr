@@ -28,10 +28,16 @@ describe "contract compilation" do
   end
 
   {
+    "constraint_type.cr"    => "filled is only supported",
+    "constraint_size.cr"    => "requires a non-negative Int32",
+    "constraint_bounds.cr"  => "requires a numeric literal",
+    "constraint_order.cr"   => "min_size must not exceed",
+    "constraint_blank.cr"   => "filled and allow_blank cannot both",
+    "constraint_enum.cr"    => "allowed_values requires",
     "unknown_dependency.cr" => "Unknown rule dependency: missing",
     "duplicate_field.cr"    => "Duplicate field",
     "unsupported_type.cr"   => "Supported field types",
-    "unknown_option.cr"     => "Only nullable: true/false is supported",
+    "unknown_option.cr"     => "Unknown schema option: nullabble",
     "wrong_rule_arity.cr"   => "Rules need one block argument per dependency",
     "presence_collision.cr" => "conflicts with the presence flag",
     "inherited_contract.cr" => "Contract inheritance is not supported",

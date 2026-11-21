@@ -106,6 +106,30 @@ contract = RegisterContract.new(unknown_keys: :strip)
 
 库不会修改调用方传入的字典。
 
+## 字段约束
+
+基础校验可以直接声明在字段上：
+
+```crystal
+schema do
+  required :title, String, filled: true, strip: true, min_size: 4, max_size: 80
+  required :count, Int64, gteq: 2, lteq: 100
+  optional :ratio, Float64, gt: 0.0, lt: 1.0
+  optional :tags, Array(String), max_size: 3
+  optional :kind, String, nullable: true, allow_blank: true, allowed_values: ["one", "two"]
+end
+```
+
+- 字符串和数组支持 `filled`、`min_size`、`max_size`、`size`。
+- 数值支持 `gt`、`gteq`、`lt`、`lteq`，边界使用数值字面量。
+- 字符串支持 `allowed_values`，取值集合使用非空字符串数组字面量。
+- `strip: true` 在检查时忽略字符串两端空白，返回值仍保留原字符串。
+- `allow_blank: true` 让空字符串或空数组跳过该字段的约束，不改变其值，不能与 `filled: true` 同时使用。
+
+缺省、空值与类型检查通过后才执行字段约束；可空字段的空值跳过约束。约束错误使用字段路径及稳定错误码，数值参数位于 `params["num"]`，枚举选项位于 `params["list"]`。字段约束失败会跳过依赖该字段的自定义规则；自定义规则之间仍独立执行。
+
+未知选项、选项类型错误、不适用的字段类型、负长度、反向长度范围等声明在编译时报告。转换及输出类型与未声明约束时保持一致。
+
 ## 规则
 
 `rule` 的符号参数是依赖字段；块参数按相同顺序接收转换后的值，最后一个参数是本条规则的上下文。
