@@ -11,6 +11,15 @@ module RequestValidation
 
   alias Input = Hash(String, JSON::Any)
 
+  # Values retain their native decoding mode after independently decoded sources merge.
+  struct SourcedInput
+    getter values : Input
+    getter modes : Hash(String, Mode)
+
+    def initialize(@values, @modes)
+    end
+  end
+
   module InputAdapter
     def self.params(values : Hash(String, T)) : Input forall T
       input = {} of String => JSON::Any
