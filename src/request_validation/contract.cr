@@ -66,10 +66,44 @@ module RequestValidation
         {% unless supported %}
           {% field.raise "Supported field types: scalar, JSON::Any, Array(scalar), or a Contract" %}
         {% end %}
-        {% for option in (field.named_args || [] of Nil) %}
-          {% unless option.name == "nullable" && ["true", "false"].includes?(option.value.stringify) %}
-            {% option.raise "Only nullable: true/false is supported" %}
+        {% options = field.named_args || [] of Nil %}
+        {% for option in options %}
+          {% key = option.name.stringify %}
+          {% collection = resolved == String || resolved < Array %}
+          {% numeric = ["Int32", "Int64", "Float64"].includes?(resolved.stringify) %}
+          {% if ["nullable", "filled", "strip", "allow_blank"].includes?(key) %}
+            {% unless ["true", "false"].includes?(option.value.stringify) %}
+              {% option.raise "#{option.name} must be true or false" %}
+            {% end %}
+            {% if ["filled", "allow_blank"].includes?(key) && !collection %}
+              {% option.raise "#{option.name} is only supported for strings and arrays" %}
+            {% end %}
+            {% if key == "strip" && resolved != String %}
+              {% option.raise "strip is only supported for strings" %}
+            {% end %}
+          {% elsif ["min_size", "max_size", "size"].includes?(key) %}
+            {% unless collection && option.value.is_a?(NumberLiteral) && option.value.kind.stringify.includes?("i") && option.value >= 0 && option.value <= 2147483647 %}
+              {% option.raise "#{option.name} requires a non-negative Int32 literal on a string or array" %}
+            {% end %}
+          {% elsif ["gt", "gteq", "lt", "lteq"].includes?(key) %}
+            {% unless numeric && option.value.is_a?(NumberLiteral) %}
+              {% option.raise "#{option.name} requires a numeric literal on a numeric field" %}
+            {% end %}
+          {% elsif key == "allowed_values" %}
+            {% unless resolved == String && option.value.is_a?(ArrayLiteral) && option.value.size > 0 && option.value.all? { |item| item.is_a?(StringLiteral) } %}
+              {% option.raise "allowed_values requires a non-empty string array literal on a string field" %}
+            {% end %}
+          {% else %}
+            {% option.raise "Unknown schema option: #{option.name}" %}
           {% end %}
+        {% end %}
+        {% minimum = options.find { |option| option.name == "min_size" } %}
+        {% maximum = options.find { |option| option.name == "max_size" } %}
+        {% if minimum && maximum && minimum.value > maximum.value %}
+          {% field.raise "min_size must not exceed max_size" %}
+        {% end %}
+        {% if options.any? { |option| option.name == "filled" && option.value == true } && options.any? { |option| option.name == "allow_blank" && option.value == true } %}
+          {% field.raise "filled and allow_blank cannot both be true" %}
         {% end %}
       {% end %}
       {% for name in names %}
@@ -156,6 +190,16 @@ module RequestValidation
           {% end %}
         )
 
+        {% for field in fields %}
+          {% constraints = (field.named_args || [] of Nil).reject { |option| option.name == "nullable" } %}
+          {% unless constraints.empty? %}
+            if state.{{field.args[0].id}}.valid?
+              RequestValidation::Constraints.check(state.{{field.args[0].id}}.value, {{field.args[0].id.stringify}}, errors,
+                {% for option in constraints %} {{option.name.id}}: {{option.value}}, {% end %})
+            end
+          {% end %}
+        {% end %}
+
         run_rules(state, errors)
         if errors.empty?
           RequestValidation::Result(Output).success(Output.new(state))
@@ -197,6 +241,7 @@ module RequestValidation
           {% definitions = @type.constant("FIELD_DEFINITIONS") %}
 
           private def run_rules(state : State, errors : RequestValidation::Errors) : Nil
+            invalid_fields = errors.to_a.compact_map { |error| error.path.first?.as?(String) }
             {% for method in @type.methods %}
               {% if metadata = method.annotation(RequestValidation::Rule) %}
                 {% for key in metadata[:keys] %}
@@ -205,7 +250,7 @@ module RequestValidation
                   {% end %}
                 {% end %}
 
-                if true {% for key in metadata[:keys] %} && state.{{key.id}}.valid? {% end %}
+                if true {% for key in metadata[:keys] %} && state.{{key.id}}.valid? && !invalid_fields.includes?({{key.id.stringify}}) {% end %}
                   context = RequestValidation::RuleContext.new(errors, {
                     {% for key in metadata[:keys] %}
                       {{key.id.stringify}} => state.{{key.id}}.present?,
