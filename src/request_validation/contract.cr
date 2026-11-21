@@ -14,6 +14,10 @@ module RequestValidation
       validate(InputAdapter.params(values), Mode::Params)
     end
 
+    def from_sources(input : SourcedInput)
+      validate(input.values, Mode::Json, input.modes)
+    end
+
     def from_json(source : String)
       parsed = begin
         JSON.parse(source)
@@ -169,7 +173,7 @@ module RequestValidation
         end
       end
 
-      def validate(input : RequestValidation::Input, mode : RequestValidation::Mode) : RequestValidation::Result(Output)
+      def validate(input : RequestValidation::Input, mode : RequestValidation::Mode, modes : Hash(String, RequestValidation::Mode)? = nil) : RequestValidation::Result(Output)
         errors = RequestValidation::Errors.new
         if @unknown_keys.reject?
           input.each_key do |key|
@@ -183,7 +187,7 @@ module RequestValidation
           {% for field in fields %}
             {% nullable_option = (field.named_args || [] of Nil).find { |option| option.name == "nullable" } %}
             {{field.args[0].id}}: RequestValidation::FieldReader.read(
-              input, {{field.args[0].id.stringify}}, {{field.args[1]}}, errors, mode,
+              input, {{field.args[0].id.stringify}}, {{field.args[1]}}, errors, modes.try(&.[{{field.args[0].id.stringify}}]?) || mode,
               required: {{field.name == "required"}},
               nullable: {{nullable_option && nullable_option.value || false}},
             ),

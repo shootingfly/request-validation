@@ -232,3 +232,12 @@ end
 嵌套字段输出是 `PermissionsContract::Output`，不是未校验的散列表。每层契约独立执行规则与未知字段策略；父契约规则仅在依赖的子对象全部校验成功后执行。子契约默认拒绝未知字段，不随父契约的 `:strip` 设置放宽。结构化输入不对数组元素做字符串到数值的隐式转换；参数数组按元素执行参数转换，单元素和空数组保持数组语义。标量重复参数继续返回 `multiple_values`。
 
 `output.to_input` 返回仅包含已出现、已校验字段的输入字典，保留省略和显式空值的区别，递归处理嵌套输出。`JSON::Any` 是有意选择的动态边界，内部结构需业务规则自行验证，不应用于替代有明确结构的嵌套契约。`validate(input, mode)` 接受已经过输入适配的字典，供嵌套契约保持来源转换语义。
+
+### Combining decoded sources
+
+`from_sources(SourcedInput.new(values, modes))` validates a merged field map once.
+`modes` identifies parameter fields with `Mode::Params`; fields without an override
+use `Mode::Json`. The caller resolves precedence before validation. This preserves
+strict structured body types while allowing native parameter conversions for query
+and route fields. Constraints, presence flags and cross-field rules use the same
+validation pipeline as `from_params` and `from_json`.
