@@ -5,9 +5,9 @@ set -euo pipefail
 repository_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repository_dir"
 revision="$(git rev-parse --verify "${1:-HEAD}^{commit}")"
-for version in 1.22.0 1.22.3; do
-  printf 'Validating commit %s with Linux Crystal %s\n' "$revision" "$version"
+for image in 1.22.0-alpine 1.22.3-alpine 1.22.3; do
+  printf 'Validating commit %s with Linux image %s\n' "$revision" "$image"
   git archive "$revision" | docker run --rm -i --platform linux/amd64 \
-    "crystallang/crystal:$version-alpine" sh -eu -c \
+    "crystallang/crystal:$image" sh -eu -c \
     'mkdir /work; cd /work; tar -xf -; crystal --version; cat /etc/os-release; make release-check'
 done
