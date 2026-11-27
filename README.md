@@ -106,7 +106,7 @@ contract = RegisterContract.new(unknown_keys: :strip)
 
 库不会修改调用方传入的字典。
 
-字符串标量必须为有效编码；非法编码返回 `invalid_type`。完整结构化请求文本的编码不合法时，返回根错误 `invalid_json`。
+字符串标量必须为有效编码；非法编码返回 `invalid_type`。完整结构化请求文本的编码不合法时，返回根错误 `invalid_json`。非法编码的字段名返回当前对象路径上的 `invalid_key`，不将非法字节复制到错误中；忽略未知字段时也执行此检查。
 
 ## 字段约束
 
@@ -188,6 +188,7 @@ end
 | `invalid_type` | 类型错误、转换失败或数值超出范围 |
 | `multiple_values` | 标量参数没有恰好一个值 |
 | `unexpected_key` | 出现未知字段 |
+| `invalid_key` | 字段名编码不合法 |
 | `invalid_json` | 请求体格式错误 |
 | `expected_object` | 请求体根节点不是对象 |
 

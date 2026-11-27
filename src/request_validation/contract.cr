@@ -190,8 +190,10 @@ module RequestValidation
 
       def validate(input : RequestValidation::Input, mode : RequestValidation::Mode, modes : Hash(String, RequestValidation::Mode)? = nil) : RequestValidation::Result(Output)
         errors = RequestValidation::Errors.new
-        if @unknown_keys.reject?
-          input.each_key do |key|
+        input.each_key do |key|
+          if !key.valid_encoding?
+            errors.base(:invalid_key)
+          elsif @unknown_keys.reject?
             unless FIELD_DEFINITIONS.any? { |definition| definition[:name] == key }
               errors.add(key, :unexpected_key)
             end
