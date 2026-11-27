@@ -72,4 +72,16 @@ describe "untrusted input boundaries" do
       contract.from_params({"name" => "Alice", "age" => "#{number}x"}).errors.first.code.should eq(:invalid_type)
     end
   end
+
+  it "never copies incorrectly encoded field names into error paths" do
+    invalid_key = String.new(Bytes[255])
+    [RequestValidation::UnknownKeys::Reject, RequestValidation::UnknownKeys::Strip].each do |policy|
+      contract = OptionalContract.new(unknown_keys: policy)
+      result = contract.from_params({"name" => "Alice", invalid_key => "private-value"})
+      error_pairs(result).should eq([{[] of RequestValidation::PathSegment, :invalid_key}])
+      JSON.parse(result.errors.to_json).as_a.size.should eq(1)
+      result.errors.to_json.valid_encoding?.should be_true
+      contract.from_json(JSON::Any.new({"name" => JSON::Any.new("Alice"), invalid_key => JSON::Any.new(true)})).errors.first.code.should eq(:invalid_key)
+    end
+  end
 end
