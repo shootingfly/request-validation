@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 repository_dir="$(cd "$(dirname "$0")/.." && pwd)"
 consumer_dir="$(mktemp -d)"

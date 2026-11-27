@@ -4,12 +4,16 @@
 
 ## 发布门槛
 
+`make release-check` 依次运行以下全部检查，本机和远端使用同一入口：
+
 - `make check`：运行全部测试，检查格式、库与清单版本一致性；标签运行时还核对标签版本。
 - `make example`：运行类型化输出示例。
 - `crystal spec --release`：验证优化构建下的全部测试。
 - `make install-check`：在临时消费项目中通过包管理器安装并运行契约。
 - `crystal build --release examples/http_server.cr -o /tmp/request-validation-server`：构建服务入口。
 - `make production-check`：运行下面的负载与内存检查，失败返回非零退出状态。
+
+有 Docker 的本机还可以执行 `bash scripts/check_linux.sh`，将当前提交的归档送入两个一次性官方 Linux 容器，分别验证 Crystal 1.22.0 与 1.22.3。它测试的是已提交的快照，不包含工作区未提交修改；容器不挂载工作目录或账户凭据，结束后删除。
 
 自动化工作流在推送、拉取请求和手动触发时执行，矩阵为 Ubuntu 24.04 / Crystal 1.22.0、Ubuntu 24.04 / 当前稳定版、macOS 15 / 当前稳定版。工作流中的第三方操作固定到具体提交，运行时仅授予仓库读取权限。各环境负载报告保存在运行产物中。
 
@@ -35,6 +39,6 @@
 
 ## 验证记录
 
-本次发布的远端运行链接和观测数据随发布说明提供。性能结果只描述对应机器、编译器、负载及回环网络，不可直接换算为业务容量。工作流每次运行都会重新检查功能与资源预算。
+本次发布的运行记录和观测数据随发布说明提供。性能结果只描述对应机器、编译器、负载及回环网络，不可直接换算为业务容量。工作流每次运行都会重新检查功能与资源预算。
 
 实现依据：[Crystal 官方安装操作](https://github.com/crystal-lang/install-crystal)、[标准库服务](https://crystal-lang.org/api/1.22.0/HTTP/Server.html)、[标准库动态值](https://crystal-lang.org/api/1.22.0/JSON/Any.html)。
