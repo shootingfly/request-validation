@@ -1,0 +1,45 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }}, Crystal ${{ matrix.crystal }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            crystal: "1.22.0"
+          - os: ubuntu-24.04
+            crystal: latest
+          - os: macos-15
+            crystal: latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - name: Compiler and package manager versions
+        run: |
+          crystal --version
+          shards --version
+      - name: Release validation
+        run: |
+          set -o pipefail
+          make release-check 2>&1 | tee validation.log
+      - name: Save validation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validation-${{ matrix.os }}-${{ matrix.crystal }}
+          path: validation.log
+          if-no-files-found: ignore
