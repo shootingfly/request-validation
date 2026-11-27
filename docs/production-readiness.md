@@ -39,6 +39,6 @@
 
 ## 验证记录
 
-本次发布的运行记录和观测数据随发布说明提供。性能结果只描述对应机器、编译器、负载及回环网络，不可直接换算为业务容量。工作流每次运行都会重新检查功能与资源预算。
+本次发布的运行记录和观测数据见 [0.1.1 验证记录](validation-0.1.1.md)，完整日志随发布附件保存。性能结果只描述对应机器、编译器、负载及回环网络，不可直接换算为业务容量。工作流每次运行都会重新检查功能与资源预算。
 
 实现依据：[Crystal 官方安装操作](https://github.com/crystal-lang/install-crystal)、[标准库服务](https://crystal-lang.org/api/1.22.0/HTTP/Server.html)、[标准库动态值](https://crystal-lang.org/api/1.22.0/JSON/Any.html)。
