@@ -19,6 +19,11 @@ module RequestValidation
     end
 
     def from_json(source : String)
+      unless source.valid_encoding?
+        errors = Errors.new
+        errors.base(:invalid_json)
+        return failed_result(errors)
+      end
       parsed = begin
         JSON.parse(source)
       rescue JSON::ParseException
@@ -92,6 +97,16 @@ module RequestValidation
           {% elsif ["gt", "gteq", "lt", "lteq"].includes?(key) %}
             {% unless numeric && option.value.is_a?(NumberLiteral) %}
               {% option.raise "#{option.name} requires a numeric literal on a numeric field" %}
+            {% end %}
+            {% if option.value.kind.stringify.includes?("f") %}
+              {% limit = option.value.kind.stringify.includes?("32") ? 3.4028234663852886e38 : 1.7976931348623157e308 %}
+              {% unless option.value >= -limit && option.value <= limit %}
+                {% option.raise "#{option.name} requires a finite floating-point bound" %}
+              {% end %}
+            {% else %}
+              {% unless option.value >= -9223372036854775808 && option.value <= 9223372036854775807 %}
+                {% option.raise "#{option.name} integer bound must fit Int64" %}
+              {% end %}
             {% end %}
           {% elsif key == "allowed_values" %}
             {% unless resolved == String && option.value.is_a?(ArrayLiteral) && option.value.size > 0 && option.value.all? { |item| item.is_a?(StringLiteral) } %}
