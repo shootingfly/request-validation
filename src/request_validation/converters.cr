@@ -8,7 +8,8 @@ module RequestValidation
     FLOAT   = /\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/
 
     def self.convert(value : JSON::Any, type : String.class, mode : Mode) : String?
-      value.as_s?
+      text = value.as_s?
+      text if text && text.valid_encoding?
     end
 
     def self.convert(value : JSON::Any, type : Int32.class, mode : Mode) : Int32?
@@ -16,7 +17,7 @@ module RequestValidation
         return raw.to_i32 if Int32::MIN <= raw <= Int32::MAX
         return nil
       end
-      if mode.params? && (text = value.as_s?) && INTEGER.matches?(text)
+      if mode.params? && (text = value.as_s?) && text.valid_encoding? && INTEGER.matches?(text)
         return text.to_i32?
       end
       nil
@@ -26,7 +27,7 @@ module RequestValidation
       if raw = value.as_i64?
         return raw
       end
-      if mode.params? && (text = value.as_s?) && INTEGER.matches?(text)
+      if mode.params? && (text = value.as_s?) && text.valid_encoding? && INTEGER.matches?(text)
         return text.to_i64?
       end
       nil
@@ -37,7 +38,7 @@ module RequestValidation
             when Float64 then number
             when Int64   then number.to_f64
             when String
-              number.to_f64? if mode.params? && FLOAT.matches?(number)
+              number.to_f64? if mode.params? && number.valid_encoding? && FLOAT.matches?(number)
             end
       raw if raw && raw.finite?
     end

@@ -49,6 +49,18 @@ describe "untrusted input boundaries" do
     contract.from_json(%({"values":[1,2]})).value!.values.should eq([1, 2])
   end
 
+  it "returns type errors for incorrectly encoded scalar parameters and parsed strings" do
+    invalid_text = String.new(Bytes[255])
+    params = {"name" => invalid_text, "count" => invalid_text, "total" => invalid_text, "ratio" => invalid_text, "active" => invalid_text}
+    result = ScalarContract.new.from_params(params)
+    result.errors.map(&.code).should eq([:invalid_type] * 5)
+    result.errors.map(&.path.first).should eq(["name", "count", "total", "ratio", "active"])
+    JSON.parse(result.errors.to_json).as_a.size.should eq(5)
+
+    parsed = JSON::Any.new({"name" => JSON::Any.new(invalid_text)})
+    OptionalContract.new.from_json(parsed).errors.first.code.should eq(:invalid_type)
+  end
+
   it "round trips a deterministic corpus of parameter integers and rejects suffixes" do
     random = Random.new(20261127_u64)
     contract = OptionalContract.new
