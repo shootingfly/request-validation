@@ -1,4 +1,4 @@
-.PHONY: test check example install-check production-check
+.PHONY: test check example install-check production-check release-check
 
 test:
 	crystal spec
@@ -11,7 +11,13 @@ example:
 	crystal run examples/register.cr
 
 install-check:
-	bash scripts/check_install.sh
+	sh scripts/check_install.sh
 
 production-check:
 	crystal run --release scripts/production_check.cr
+
+release-check: check example install-check
+	crystal spec --release
+	mkdir -p bin
+	crystal build --release examples/http_server.cr -o bin/registration-server
+	$(MAKE) production-check
