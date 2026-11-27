@@ -13,7 +13,7 @@
 - `crystal build --release examples/http_server.cr -o /tmp/request-validation-server`：构建服务入口。
 - `make production-check`：运行下面的负载与内存检查，失败返回非零退出状态。
 
-有 Docker 的本机还可以执行 `bash scripts/check_linux.sh`，将当前提交的归档送入一次性官方 Linux 容器，验证 Alpine 的 Crystal 1.22.0、1.22.3 和 Ubuntu 的 Crystal 1.22.3。它测试的是已提交的快照，不包含工作区未提交修改；容器不挂载工作目录或账户凭据，结束后删除。镜像使用 64 位 x86 架构，在苹果芯片机器上通过兼容层运行，性能数据需考虑该因素。
+有 Docker 的本机还可以执行 `bash scripts/check_linux.sh`，将当前提交的归档送入一次性官方 Linux 容器，验证 Alpine 的 Crystal 1.22.0、1.22.3 和 Ubuntu 的 Crystal 1.22.3。它测试的是已提交的快照，不包含工作区未提交修改；容器不挂载工作目录或账户凭据，结束后删除。默认选择本机原生架构，可通过 `VALIDATION_PLATFORM` 指定其他容器平台；使用兼容层时，性能数据需考虑该因素。
 
 自动化工作流在推送、拉取请求和手动触发时执行，矩阵为 Ubuntu 24.04 / Crystal 1.22.0、Ubuntu 24.04 / 当前稳定版、macOS 15 / 当前稳定版。工作流中的第三方操作固定到具体提交，运行时仅授予仓库读取权限。各环境负载报告保存在运行产物中。
 
