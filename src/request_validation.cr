@@ -10,5 +10,5 @@ require "./request_validation/constraints"
 require "./request_validation/contract"
 
 module RequestValidation
-  VERSION = "0.1.1"
+  VERSION = "1.0.0"
 end

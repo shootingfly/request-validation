@@ -2,7 +2,7 @@
 
 面向 Crystal 请求边界的契约校验库。通过声明生成静态类型的输出，提供必填与可选字段、来源明确的类型转换、结构化错误和跨字段规则。
 
-需要 Crystal 1.22 或更高的 1.x 版本，仅使用标准库，无第三方运行依赖。当前版本为 0.1.1，接口可能调整。
+需要 Crystal 1.22 或更高的 1.x 版本，仅使用标准库，无第三方运行依赖。当前版本为 1.0.0，自 1.0.0 起遵循语义化版本。
 
 ## 安装
 
@@ -11,11 +11,11 @@
 ```yaml
 dependencies:
   request_validation:
-    git: git@github.com:shootingfly/request-validation.git
-    version: 0.1.1
+    github: shootingfly/request-validation
+    version: ~> 1.0.0
 ```
 
-仓库当前为私有，安装时需要有仓库读取权限。也可以使用下面的本地路径依赖。
+也可以使用下面的本地路径依赖。
 
 ## 本地使用
 
