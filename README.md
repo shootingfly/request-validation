@@ -12,7 +12,7 @@
 dependencies:
   request_validation:
     github: shootingfly/request-validation
-    version: ~> 1.0.0
+    version: ~> 1.0
 ```
 
 也可以使用下面的本地路径依赖。
