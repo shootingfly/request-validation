@@ -44,10 +44,16 @@ module RequestValidation
       end
     end
 
+    # Overridden by `schema`; every concrete contract must declare one.
+    def self.fields : Array(FieldMetadata)
+      raise NotImplementedError.new("#{self} does not declare a schema")
+    end
+
     # Declarations are interpreted once at compile time, not as runtime builders.
     macro schema(&block)
       {% fields = block.body.is_a?(Nop) ? [] of Call : (block.body.is_a?(Expressions) ? block.body.expressions : [block.body]) %}
       {% names = [] of String %}
+      {% output_types = [] of ASTNode %}
       {% for field in fields %}
         {% unless field.is_a?(Call) && ["required", "optional"].includes?(field.name.stringify) && field.args.size == 2 && !field.block %}
           {% field.raise "Expected required/optional :field, Type, nullable: true/false" %}
@@ -69,12 +75,21 @@ module RequestValidation
         {% resolved = field.args[1].resolve %}
         {% scalar = ["String", "Int32", "Int64", "Float64", "Bool", "JSON::Any"] %}
         {% supported = scalar.includes?(resolved.stringify) || resolved < RequestValidation::Contract %}
+        {% output_type = resolved < RequestValidation::Contract ? "#{field.args[1]}::Output".id : field.args[1] %}
         {% if resolved < Array %}
-          {% supported = scalar.includes?(resolved.type_vars.first.stringify) %}
+          {% item = resolved.type_vars.first %}
+          {% supported = scalar.includes?(item.stringify) || item < RequestValidation::Contract %}
+          {% if item < RequestValidation::Contract %}
+            {% unless field.args[1].is_a?(Generic) %}
+              {% field.raise "Declare contract arrays as Array(ContractType), not through an alias" %}
+            {% end %}
+            {% output_type = "Array(#{field.args[1].type_vars.first}::Output)".id %}
+          {% end %}
         {% end %}
         {% unless supported %}
-          {% field.raise "Supported field types: scalar, JSON::Any, Array(scalar), or a Contract" %}
+          {% field.raise "Supported field types: scalar, JSON::Any, Array(scalar), a Contract, or Array(Contract)" %}
         {% end %}
+        {% output_types << output_type %}
         {% options = field.named_args || [] of Nil %}
         {% for option in options %}
           {% key = option.name.stringify %}
@@ -142,25 +157,44 @@ module RequestValidation
         {% end %}
       ] of NamedTuple(name: String, required: Bool, nullable: Bool)
 
+      # Field names, types and constraints in declaration order, for tools that describe
+      # the contract. Not used during validation.
+      def self.fields : Array(RequestValidation::FieldMetadata)
+        [
+          {% for field in fields %}
+            {% resolved = field.args[1].resolve %}
+            {% array = resolved < Array %}
+            {% item = array ? resolved.type_vars.first : resolved %}
+            RequestValidation::FieldMetadata.new(
+              {{field.args[0].id.stringify}}, {{item.stringify}},
+              {% if item < RequestValidation::Contract %} contract: {{array ? field.args[1].type_vars.first : field.args[1]}}, {% end %}
+              array: {{array}},
+              required: {{field.name == "required"}},
+              {% for option in field.named_args || [] of Nil %} {{option.name.id}}: {{option.value}}, {% end %}
+            ),
+          {% end %}
+        ] of RequestValidation::FieldMetadata
+      end
+
       # Slots only exist during a validation call and never escape into output.
       private struct State
-        {% for field in fields %}
-          getter {{field.args[0].id}} : RequestValidation::Field({{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }})
+        {% for field, index in fields %}
+          getter {{field.args[0].id}} : RequestValidation::Field({{output_types[index]}})
         {% end %}
 
         def initialize(
-          {% for field in fields %}
-            @{{field.args[0].id}} : RequestValidation::Field({{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }}),
+          {% for field, index in fields %}
+            @{{field.args[0].id}} : RequestValidation::Field({{output_types[index]}}),
           {% end %}
         )
         end
       end
 
       struct Output
-        {% for field in fields %}
+        {% for field, index in fields %}
           {% nullable_option = (field.named_args || [] of Nil).find { |option| option.name == "nullable" } %}
           {% nullable = nullable_option && nullable_option.value || false %}
-          getter {{field.args[0].id}} : {{field.args[1]}}{{ "::Output".id if field.args[1].resolve < RequestValidation::Contract }}{{ "?".id if field.name == "optional" || nullable }}
+          getter {{field.args[0].id}} : {{output_types[index]}}{{ "?".id if field.name == "optional" || nullable }}
           getter? {{field.args[0].id}}_present : Bool
         {% end %}
 
@@ -168,8 +202,11 @@ module RequestValidation
           input = RequestValidation::Input.new
           {% for field in fields %}
             if {{field.args[0].id}}_present?
-              {% if field.args[1].resolve < RequestValidation::Contract %}
+              {% resolved = field.args[1].resolve %}
+              {% if resolved < RequestValidation::Contract %}
                 input[{{field.args[0].id.stringify}}] = JSON.parse(@{{field.args[0].id}}.try(&.to_input).to_json)
+              {% elsif resolved < Array && resolved.type_vars.first < RequestValidation::Contract %}
+                input[{{field.args[0].id.stringify}}] = JSON.parse(@{{field.args[0].id}}.try(&.map(&.to_input)).to_json)
               {% else %}
                 input[{{field.args[0].id.stringify}}] = JSON.parse(@{{field.args[0].id}}.to_json)
               {% end %}

@@ -57,14 +57,14 @@ module RequestValidation
     end
 
     def self.read_value(raw : JSON::Any, type : Array(T).class, errors : Errors,
-                        path : Array(PathSegment), mode : Mode) : Array(T)? forall T
+                        path : Array(PathSegment), mode : Mode) forall T
       values = raw.as_a?
       values ||= [raw] if mode.params? && raw.as_s?
       unless values
         errors.add(path, :invalid_type, {"expected" => type.to_s} of String => ErrorParam)
         return nil
       end
-      result = [] of T
+      result = {% if T < Contract %} [] of T::Output {% else %} [] of T {% end %}
       valid = true
       values.each_with_index do |item, index|
         value = read_value(item, T, errors, path + [index], mode)
