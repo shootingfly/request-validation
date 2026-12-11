@@ -80,6 +80,57 @@ describe "structured contracts" do
   end
 end
 
+private class LineContract < RequestValidation::Contract
+  schema do
+    required :sku, String, filled: true
+    optional :quantity, Int32, gt: 0
+  end
+
+  rule :quantity do |quantity, errors|
+    errors.add(:quantity, :too_many) if quantity && quantity > 9
+  end
+end
+
+private class OrderContract < RequestValidation::Contract
+  schema do
+    required :lines, Array(LineContract), min_size: 1, max_size: 3
+    optional :gifts, Array(LineContract), nullable: true
+  end
+end
+
+describe "arrays of contracts" do
+  it "returns typed nested outputs in order and exports them with to_input" do
+    output = OrderContract.new.from_json(%({"lines":[{"sku":"a","quantity":2},{"sku":"b"}],"gifts":null})).value!
+    typeof(output.lines).should eq(Array(LineContract::Output))
+    output.lines.map(&.sku).should eq(["a", "b"])
+    output.lines[1].quantity_present?.should be_false
+    output.gifts.should be_nil
+    output.gifts_present?.should be_true
+    input = output.to_input
+    input["lines"].as_a.map { |line| line.as_h.keys }.should eq([["sku", "quantity"], ["sku"]])
+    input["gifts"].raw.should be_nil
+  end
+
+  it "reports element errors with index paths, including nested rules and unknown keys" do
+    result = OrderContract.new.from_json(%({"lines":[{"sku":""},{"sku":"b","quantity":10},{"sku":"c","x":1},"d"]}))
+    error_pairs(result).should eq([
+      {["lines", 0, "sku"], :filled},
+      {["lines", 1, "quantity"], :too_many},
+      {["lines", 2, "x"], :unexpected_key},
+      {["lines", 3], :expected_object},
+    ])
+  end
+
+  it "applies array size constraints after every element is valid" do
+    error_pairs(OrderContract.new.from_json(%({"lines":[]}))).should eq([{["lines"], :min_size}])
+    error_pairs(OrderContract.new.from_json(%({"lines":{}}))).should eq([{["lines"], :invalid_type}])
+  end
+
+  it "does not decode objects from parameters" do
+    error_pairs(OrderContract.new.from_params({"lines" => "a"})).should eq([{["lines", 0], :expected_object}])
+  end
+end
+
 private class ArrayParametersContract < RequestValidation::Contract
   schema do
     required :tags, Array(String)

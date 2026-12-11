@@ -72,7 +72,7 @@ end
 
 ## 字段语义
 
-类型参数支持 `String`、`Int32`、`Int64`、`Float64`、`Bool`、`JSON::Any`，这些值的一维 `Array(T)`，以及另一个直接继承的契约类型。可空性使用 `nullable: true` 声明，不在类型参数中使用 `T?`。
+类型参数支持 `String`、`Int32`、`Int64`、`Float64`、`Bool`、`JSON::Any`，这些值的一维 `Array(T)`，另一个直接继承的契约类型，以及契约的一维数组 `Array(契约类型)`。可空性使用 `nullable: true` 声明，不在类型参数中使用 `T?`。
 
 | 声明 | 缺失 | 显式空值 | 输出类型 |
 | --- | --- | --- | --- |
@@ -212,7 +212,7 @@ make example
 
 测试覆盖存在性、空值、所有转换类型、数值边界、重复参数、错误序列化、规则依赖和调用隔离。编译测试同时验证合法类型化调用能编译、错误类型和非法声明不能编译。
 
-当前不包含默认值、内置格式约束、对象数组、多维数组、自定义转换器、外部查询阶段、多语言消息和框架中间件。
+当前不包含默认值、内置格式约束、多维数组、自定义转换器、外部查询阶段、多语言消息和框架中间件。
 
 ## 生产使用
 
@@ -243,9 +243,22 @@ class DeviceContract < RequestValidation::Contract
 end
 ```
 
+对象数组写成 `Array(契约类型)`，输出是 `Array(契约类型::Output)`；元素错误的路径带下标，例如 `["lines", 0, "sku"]`。数组的 `filled`、`min_size`、`max_size`、`size` 在所有元素校验通过后检查。参数输入不解析对象，对象数组只能来自结构化请求体。
+
 嵌套字段输出是 `PermissionsContract::Output`，不是未校验的散列表。每层契约独立执行规则与未知字段策略；父契约规则仅在依赖的子对象全部校验成功后执行。子契约默认拒绝未知字段，不随父契约的 `:strip` 设置放宽。结构化输入不对数组元素做字符串到数值的隐式转换；参数数组按元素执行参数转换，单元素和空数组保持数组语义。标量重复参数继续返回 `multiple_values`。
 
 `output.to_input` 返回仅包含已出现、已校验字段的输入字典，保留省略和显式空值的区别，递归处理嵌套输出。`JSON::Any` 是有意选择的动态边界，内部结构需业务规则自行验证，不应用于替代有明确结构的嵌套契约。`validate(input, mode)` 接受已经过输入适配的字典，供嵌套契约保持来源转换语义。
+
+## 字段元数据
+
+文档生成等工具可以读取契约声明，校验过程不使用这些数据，不调用就不会编译进程序：
+
+```crystal
+DeviceContract.fields         # Array(RequestValidation::FieldMetadata)，按声明顺序
+RequestValidation.contracts   # 程序中全部契约类，不含文件私有（private）的契约
+```
+
+`FieldMetadata` 提供字段名 `name`、类型名 `type`（数组时是元素类型）、`array?`、`required?`、`nullable?`，嵌套契约字段的 `contract`（契约类，可以继续调用 `fields`），以及声明的约束：`filled?`、`strip?`、`allow_blank?`、`min_size`、`max_size`、`size`、`gt`、`gteq`、`lt`、`lteq`（`Int64 | Float64`）和 `allowed_values`。
 
 ### Combining decoded sources
 

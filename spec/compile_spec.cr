@@ -41,6 +41,7 @@ describe "contract compilation" do
     "unknown_dependency.cr"          => "Unknown rule dependency: missing",
     "duplicate_field.cr"             => "Duplicate field",
     "unsupported_type.cr"            => "Supported field types",
+    "nested_array_type.cr"           => "Supported field types",
     "unknown_option.cr"              => "Unknown schema option: nullabble",
     "wrong_rule_arity.cr"            => "Rules need one block argument per dependency",
     "presence_collision.cr"          => "conflicts with the presence flag",
