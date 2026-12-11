@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-11
 
 - 支持对象数组 `Array(契约类型)`：输出 `Array(契约类型::Output)`，元素错误带下标路径，`to_input` 递归导出。
 - 新增 `Contract.fields` 字段元数据（名字、类型、必填、可空、约束）和 `RequestValidation.contracts` 契约登记，供文档生成工具读取；不调用时不编译进程序，不影响校验。
