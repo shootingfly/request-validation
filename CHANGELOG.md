@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 长度、数值边界和 `allowed_values` 可以写常量，编译期展开成字面量，字段元数据随之带上展开后的值。
+- 标量数组新增 `items:` 元素约束（如 `items: {filled: true, max_size: 50, allowed_values: LIST}`），错误路径带下标，在数组自身约束通过后检查；字段元数据新增 `items`（`ItemMetadata`）。
+- `Errors#size` 返回已收集的错误数。
+
 ## 1.1.0 - 2026-12-11
 
 - 支持对象数组 `Array(契约类型)`：输出 `Array(契约类型::Output)`，元素错误带下标路径，`to_input` 递归导出。

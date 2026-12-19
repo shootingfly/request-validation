@@ -53,6 +53,8 @@ module RequestValidation
     macro schema(&block)
       {% fields = block.body.is_a?(Nop) ? [] of Call : (block.body.is_a?(Expressions) ? block.body.expressions : [block.body]) %}
       {% names = [] of String %}
+      {% normalized_options = {} of String => ASTNode %}
+      {% normalized_items = {} of String => ASTNode %}
       {% output_types = [] of ASTNode %}
       {% for field in fields %}
         {% unless field.is_a?(Call) && ["required", "optional"].includes?(field.name.stringify) && field.args.size == 2 && !field.block %}
@@ -91,54 +93,105 @@ module RequestValidation
         {% end %}
         {% output_types << output_type %}
         {% options = field.named_args || [] of Nil %}
+        {% item_type = resolved < Array ? resolved.type_vars.first : nil %}
+        {% field_options = [] of ASTNode %}
+        {% item_options = nil %}
+        {% pending = [] of ASTNode %}
         {% for option in options %}
-          {% key = option.name.stringify %}
-          {% collection = resolved == String || resolved < Array %}
-          {% numeric = ["Int32", "Int64", "Float64"].includes?(resolved.stringify) %}
+          {% if option.name.stringify == "items" %}
+            {% unless item_type && !(item_type < RequestValidation::Contract) %}
+              {% option.raise "items is only supported for arrays of scalars" %}
+            {% end %}
+            {% unless option.value.is_a?(NamedTupleLiteral) && !option.value.empty? %}
+              {% option.raise "items requires a non-empty named tuple of constraints, such as items: {filled: true}" %}
+            {% end %}
+            {% item_options = [] of ASTNode %}
+            {% for item_key, item_value in option.value %}
+              {% pending << {item_key.stringify, item_value, item_type, option, false} %}
+            {% end %}
+          {% else %}
+            {% pending << {option.name.stringify, option.value, resolved, option, true} %}
+          {% end %}
+        {% end %}
+        {% for entry in pending %}
+          {% key = entry[0] %}
+          {% value = entry[1] %}
+          {% type = entry[2] %}
+          {% option = entry[3] %}
+          {% on_field = entry[4] %}
+          {% label = on_field ? key : "items #{key.id}" %}
+          {% collection = type == String || type < Array %}
+          {% numeric = ["Int32", "Int64", "Float64"].includes?(type.stringify) %}
+          {% if ["min_size", "max_size", "size", "gt", "gteq", "lt", "lteq", "allowed_values"].includes?(key) && value.is_a?(Path) %}
+            {% value = value.resolve %}
+          {% end %}
           {% if ["nullable", "filled", "strip", "allow_blank"].includes?(key) %}
-            {% unless ["true", "false"].includes?(option.value.stringify) %}
-              {% option.raise "#{option.name} must be true or false" %}
+            {% if key == "nullable" && !on_field %}
+              {% option.raise "nullable is not supported in items" %}
+            {% end %}
+            {% unless ["true", "false"].includes?(value.stringify) %}
+              {% option.raise "#{label.id} must be true or false" %}
             {% end %}
             {% if ["filled", "allow_blank"].includes?(key) && !collection %}
-              {% option.raise "#{option.name} is only supported for strings and arrays" %}
+              {% option.raise "#{label.id} is only supported for strings and arrays" %}
             {% end %}
-            {% if key == "strip" && resolved != String %}
-              {% option.raise "strip is only supported for strings" %}
+            {% if key == "strip" && type != String %}
+              {% option.raise "#{label.id} is only supported for strings" %}
             {% end %}
           {% elsif ["min_size", "max_size", "size"].includes?(key) %}
-            {% unless collection && option.value.is_a?(NumberLiteral) && option.value.kind.stringify.includes?("i") && option.value >= 0 && option.value <= 2147483647 %}
-              {% option.raise "#{option.name} requires a non-negative Int32 literal on a string or array" %}
+            {% unless collection && value.is_a?(NumberLiteral) && value.kind.stringify.includes?("i") && value >= 0 && value <= 2147483647 %}
+              {% option.raise "#{label.id} requires a non-negative Int32 literal or constant on a string or array" %}
             {% end %}
           {% elsif ["gt", "gteq", "lt", "lteq"].includes?(key) %}
-            {% unless numeric && option.value.is_a?(NumberLiteral) %}
-              {% option.raise "#{option.name} requires a numeric literal on a numeric field" %}
+            {% unless numeric && value.is_a?(NumberLiteral) %}
+              {% option.raise "#{label.id} requires a numeric literal or constant on a numeric field" %}
             {% end %}
-            {% if option.value.kind.stringify.includes?("f") %}
-              {% limit = option.value.kind.stringify.includes?("32") ? 3.4028234663852886e38 : 1.7976931348623157e308 %}
-              {% unless option.value >= -limit && option.value <= limit %}
-                {% option.raise "#{option.name} requires a finite floating-point bound" %}
+            {% if value.kind.stringify.includes?("f") %}
+              {% limit = value.kind.stringify.includes?("32") ? 3.4028234663852886e38 : 1.7976931348623157e308 %}
+              {% unless value >= -limit && value <= limit %}
+                {% option.raise "#{label.id} requires a finite floating-point bound" %}
               {% end %}
             {% else %}
-              {% unless option.value >= -9223372036854775808 && option.value <= 9223372036854775807 %}
-                {% option.raise "#{option.name} integer bound must fit Int64" %}
+              {% unless value >= -9223372036854775808 && value <= 9223372036854775807 %}
+                {% option.raise "#{label.id} integer bound must fit Int64" %}
               {% end %}
             {% end %}
           {% elsif key == "allowed_values" %}
-            {% unless resolved == String && option.value.is_a?(ArrayLiteral) && option.value.size > 0 && option.value.all? { |item| item.is_a?(StringLiteral) } %}
-              {% option.raise "allowed_values requires a non-empty string array literal on a string field" %}
+            {% unless type == String && (value.is_a?(ArrayLiteral) || value.is_a?(TupleLiteral)) && value.size > 0 %}
+              {% option.raise "#{label.id} requires a non-empty string array literal, or a constant holding one, on a string field" %}
             {% end %}
+            {% strings = [] of ASTNode %}
+            {% for item in value %}
+              {% if item.is_a?(Path) %}
+                {% item = item.resolve %}
+              {% end %}
+              {% unless item.is_a?(StringLiteral) %}
+                {% option.raise "#{label.id} requires a non-empty string array literal, or a constant holding one, on a string field" %}
+              {% end %}
+              {% strings << item %}
+            {% end %}
+            {% value = strings %}
           {% else %}
-            {% option.raise "Unknown schema option: #{option.name}" %}
+            {% option.raise "Unknown schema option: #{label.id}" %}
+          {% end %}
+          {% if on_field %}
+            {% field_options << {key, value} %}
+          {% else %}
+            {% item_options << {key, value} %}
           {% end %}
         {% end %}
-        {% minimum = options.find { |option| option.name == "min_size" } %}
-        {% maximum = options.find { |option| option.name == "max_size" } %}
-        {% if minimum && maximum && minimum.value > maximum.value %}
-          {% field.raise "min_size must not exceed max_size" %}
+        {% for scope in [field_options, item_options || [] of ASTNode] %}
+          {% minimum = scope.find { |pair| pair[0] == "min_size" } %}
+          {% maximum = scope.find { |pair| pair[0] == "max_size" } %}
+          {% if minimum && maximum && minimum[1] > maximum[1] %}
+            {% field.raise "min_size must not exceed max_size" %}
+          {% end %}
+          {% if scope.any? { |pair| pair[0] == "filled" && pair[1] == true } && scope.any? { |pair| pair[0] == "allow_blank" && pair[1] == true } %}
+            {% field.raise "filled and allow_blank cannot both be true" %}
+          {% end %}
         {% end %}
-        {% if options.any? { |option| option.name == "filled" && option.value == true } && options.any? { |option| option.name == "allow_blank" && option.value == true } %}
-          {% field.raise "filled and allow_blank cannot both be true" %}
-        {% end %}
+        {% normalized_options[name] = field_options %}
+        {% normalized_items[name] = item_options %}
       {% end %}
       {% for name in names %}
         {% if names.includes?(name + "_present") %}
@@ -170,7 +223,11 @@ module RequestValidation
               {% if item < RequestValidation::Contract %} contract: {{array ? field.args[1].type_vars.first : field.args[1]}}, {% end %}
               array: {{array}},
               required: {{field.name == "required"}},
-              {% for option in field.named_args || [] of Nil %} {{option.name.id}}: {{option.value}}, {% end %}
+              {% for pair in normalized_options[field.args[0].id.stringify] %} {{pair[0].id}}: {{pair[1]}}, {% end %}
+              {% item_options = normalized_items[field.args[0].id.stringify] %}
+              {% if item_options %}
+                items: RequestValidation::ItemMetadata.new({% for pair in item_options %} {{pair[0].id}}: {{pair[1]}}, {% end %}),
+              {% end %}
             ),
           {% end %}
         ] of RequestValidation::FieldMetadata
@@ -249,11 +306,24 @@ module RequestValidation
         )
 
         {% for field in fields %}
-          {% constraints = (field.named_args || [] of Nil).reject { |option| option.name == "nullable" } %}
-          {% unless constraints.empty? %}
+          {% constraints = normalized_options[field.args[0].id.stringify].reject { |pair| pair[0] == "nullable" } %}
+          {% item_options = normalized_items[field.args[0].id.stringify] %}
+          {% if !constraints.empty? || item_options %}
             if state.{{field.args[0].id}}.valid?
-              RequestValidation::Constraints.check(state.{{field.args[0].id}}.value, {{field.args[0].id.stringify}}, errors,
-                {% for option in constraints %} {{option.name.id}}: {{option.value}}, {% end %})
+              __rv_error_count = errors.size
+              {% unless constraints.empty? %}
+                RequestValidation::Constraints.check(state.{{field.args[0].id}}.value, {{field.args[0].id.stringify}}, errors,
+                  {% for pair in constraints %} {{pair[0].id}}: {{pair[1]}}, {% end %})
+              {% end %}
+              {% if item_options %}
+                # Item constraints run once the array itself satisfies its own constraints.
+                if errors.size == __rv_error_count && (__rv_items_{{field.args[0].id}} = state.{{field.args[0].id}}.value)
+                  __rv_items_{{field.args[0].id}}.each_with_index do |item, index|
+                    RequestValidation::Constraints.check(item, [{{field.args[0].id.stringify}}, index] of RequestValidation::PathSegment, errors,
+                      {% for pair in item_options %} {{pair[0].id}}: {{pair[1]}}, {% end %})
+                  end
+                end
+              {% end %}
             end
           {% end %}
         {% end %}

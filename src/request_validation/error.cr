@@ -38,6 +38,10 @@ module RequestValidation
       @items.empty?
     end
 
+    def size : Int32
+      @items.size
+    end
+
     def to_a : Array(Error)
       @items.dup
     end
