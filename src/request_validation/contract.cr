@@ -116,6 +116,7 @@ module RequestValidation
         {% for entry in pending %}
           {% key = entry[0] %}
           {% value = entry[1] %}
+          {% original = entry[1] %}
           {% type = entry[2] %}
           {% option = entry[3] %}
           {% on_field = entry[4] %}
@@ -163,7 +164,13 @@ module RequestValidation
             {% strings = [] of ASTNode %}
             {% for item in value %}
               {% if item.is_a?(Path) %}
-                {% item = item.resolve %}
+                {% qualified = nil %}
+                {% if original.is_a?(Path) && original.names.size > 1 && !item.global? %}
+                  {% namespace = original.names[0...-1].map(&.stringify).join("::") %}
+                  {% prefix = original.global? ? "::" : "" %}
+                  {% qualified = parse_type(prefix + namespace + "::" + item.stringify).resolve? %}
+                {% end %}
+                {% item = qualified || item.resolve %}
               {% end %}
               {% unless item.is_a?(StringLiteral) %}
                 {% option.raise "#{label.id} requires a non-empty string array literal, or a constant holding one, on a string field" %}
