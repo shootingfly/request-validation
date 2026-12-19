@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-19
 
 - 长度、数值边界和 `allowed_values` 可以写常量，编译期展开成字面量，字段元数据随之带上展开后的值。
 - 标量数组新增 `items:` 元素约束（如 `items: {filled: true, max_size: 50, allowed_values: LIST}`），错误路径带下标，在数组自身约束通过后检查；字段元数据新增 `items`（`ItemMetadata`）。
