@@ -119,12 +119,16 @@ schema do
   optional :ratio, Float64, gt: 0.0, lt: 1.0
   optional :tags, Array(String), max_size: 3
   optional :kind, String, nullable: true, allow_blank: true, allowed_values: ["one", "two"]
+  optional :language, String, allowed_values: Languages::SUPPORTED
+  optional :phrases, Array(String), max_size: Phrases::MAX, items: {filled: true, max_size: 50}
 end
 ```
 
 - 字符串和数组支持 `filled`、`min_size`、`max_size`、`size`。
 - 数值支持 `gt`、`gteq`、`lt`、`lteq`，边界使用数值字面量。整数边界必须在 `Int64` 范围内，浮点边界必须为该字面量类型的有限值；超出范围的声明在编译期拒绝。
 - 字符串支持 `allowed_values`，取值集合使用非空字符串数组字面量。
+- 长度、数值边界和 `allowed_values` 也可以写常量，编译期展开成字面量，字段元数据里看到的是展开后的值。常量的值本身要是字面量（`%w[...]`、`[A, B]`、`{"a", "b"}`、`500`），`[...] + [...]` 这类表达式在编译期报错。
+- 标量数组用 `items:` 约束每个元素，选项与该元素类型的字段相同（`nullable` 除外），错误路径带下标。元素约束在数组自身的约束通过后才检查。
 - `strip: true` 在检查时忽略字符串两端空白，返回值仍保留原字符串。
 - `allow_blank: true` 让空字符串或空数组跳过该字段的约束，不改变其值，不能与 `filled: true` 同时使用。
 
@@ -258,7 +262,7 @@ DeviceContract.fields         # Array(RequestValidation::FieldMetadata)，按声
 RequestValidation.contracts   # 程序中全部契约类，不含文件私有（private）的契约
 ```
 
-`FieldMetadata` 提供字段名 `name`、类型名 `type`（数组时是元素类型）、`array?`、`required?`、`nullable?`，嵌套契约字段的 `contract`（契约类，可以继续调用 `fields`），以及声明的约束：`filled?`、`strip?`、`allow_blank?`、`min_size`、`max_size`、`size`、`gt`、`gteq`、`lt`、`lteq`（`Int64 | Float64`）和 `allowed_values`。
+`FieldMetadata` 提供字段名 `name`、类型名 `type`（数组时是元素类型）、`array?`、`required?`、`nullable?`，嵌套契约字段的 `contract`（契约类，可以继续调用 `fields`），以及声明的约束：`filled?`、`strip?`、`allow_blank?`、`min_size`、`max_size`、`size`、`gt`、`gteq`、`lt`、`lteq`（`Int64 | Float64`）和 `allowed_values`。用 `items:` 声明了元素约束的数组字段，`items` 返回 `ItemMetadata`，约束的读法同上。
 
 ### Combining decoded sources
 

@@ -1,7 +1,7 @@
 module RequestValidation
   # Schema constraints run on successfully read fields, before custom rules.
   module Constraints
-    def self.check(value, key : String, errors : Errors, *, filled = false, strip = false, allow_blank = false,
+    def self.check(value, key : String | Array(PathSegment), errors : Errors, *, filled = false, strip = false, allow_blank = false,
                    min_size : Int32? = nil, max_size : Int32? = nil, size : Int32? = nil,
                    gt = nil, gteq = nil, lt = nil, lteq = nil, allowed_values : Array(String)? = nil) : Nil
       return if value.nil?
