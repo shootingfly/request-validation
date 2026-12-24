@@ -1,30 +1,32 @@
 # Changelog
 
+[简体中文](https://shootingfly.github.io/request-validation/zh/changelog)
+
 ## 1.2.0 - 2026-12-19
 
-- 长度、数值边界和 `allowed_values` 可以写常量，编译期展开成字面量，字段元数据随之带上展开后的值。
-- 标量数组新增 `items:` 元素约束（如 `items: {filled: true, max_size: 50, allowed_values: LIST}`），错误路径带下标，在数组自身约束通过后检查；字段元数据新增 `items`（`ItemMetadata`）。
-- `Errors#size` 返回已收集的错误数。
+- Sizes, numeric bounds and `allowed_values` accept constants. They're replaced by their values while compiling, and field metadata shows those values.
+- Arrays of scalars accept `items:` constraints for each element, such as `items: {filled: true, max_size: 50, allowed_values: LIST}`. Error paths include the index, and elements are checked once the array passes its own constraints. Field metadata gains `items` (`ItemMetadata`).
+- `Errors#size` returns the number of errors collected so far.
 
 ## 1.1.0 - 2026-12-11
 
-- 支持对象数组 `Array(契约类型)`：输出 `Array(契约类型::Output)`，元素错误带下标路径，`to_input` 递归导出。
-- 新增 `Contract.fields` 字段元数据（名字、类型、必填、可空、约束）和 `RequestValidation.contracts` 契约登记，供文档生成工具读取；不调用时不编译进程序，不影响校验。
+- Support arrays of contracts with `Array(ContractType)`. The output is `Array(ContractType::Output)`, element errors carry an index in their path, and `to_input` exports them recursively.
+- Add `Contract.fields`, which describes a contract's names, types, presence, nullability and constraints, and `RequestValidation.contracts`, which lists all contracts, for tools that write documentation. Neither is compiled in unless it's called, and validation is unaffected.
 
 ## 1.0.0 - 2026-11-30
 
-- 首个稳定版本，代码与 0.1.1 相同，生产验证结果沿用 [0.1.1 验证记录](docs/validation-0.1.1.md)。
-- 自 1.0.0 起遵循语义化版本：公开接口的不兼容变更只在新的主版本中发布。
-- 仓库改为公开，可直接用 `github: shootingfly/request-validation` 安装，无需仓库读取权限。
+- First stable release, with the same code as 0.1.1. The [0.1.1 validation record](https://github.com/shootingfly/request-validation/blob/v1.2.0/docs/validation-0.1.1.md) (in Chinese) applies.
+- Follow semantic versioning from 1.0.0: incompatible changes to the public interface are released only in a new major version.
+- The repository is public, and installs with `github: shootingfly/request-validation` without read permission.
 
 ## 0.1.1 - 2026-11-27
 
-- 在编译期拒绝超出 `Int64` 范围的整数约束边界，防止生成错误参数时溢出；验证非有限浮点边界也不能编译。
-- 拒绝非法编码的结构化请求文本，返回 `invalid_json`；非法编码的标量字符串返回 `invalid_type`，避免参数正则转换抛出异常。
-- 非法编码字段名返回 `invalid_key`，避免错误路径产生非法编码的响应。
-- 补充数值极值、非法输入、大量错误、随机整数往返和真实网络服务集成测试。
-- 增加带请求大小限制及读写超时的注册服务示例，以及可复现的并发请求和内存检查。
-- 增加 Linux 最低版本、Linux 当前稳定版、macOS 当前稳定版的自动化测试，覆盖优化构建、安装、版本一致性及验证记录保存。
+- Reject integer bounds outside `Int64` while compiling, so that error parameters can't overflow. Non-finite floating-point bounds don't compile either.
+- Reject structured request text with invalid encoding as `invalid_json`, and scalar strings with invalid encoding as `invalid_type`, instead of raising from the parameter patterns.
+- Report field names with invalid encoding as `invalid_key`, so that error paths never produce an invalid response.
+- Add tests for numeric extremes, invalid input, large numbers of errors, random integer round trips and a real network server.
+- Add an example registration server with a request size limit and timeouts, and a reproducible check of concurrent requests and memory.
+- Add automated tests on Linux with the oldest supported and the current Crystal, and on macOS with the current one, covering optimized builds, installation, version consistency and saved validation logs.
 
 ## 0.1.0 - 2026-11-21
 
