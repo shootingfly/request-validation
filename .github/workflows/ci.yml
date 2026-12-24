@@ -3,6 +3,9 @@ name: Validate
 on:
   push:
   pull_request:
+  # Weekly, Monday 02:00 UTC, to notice when a new Crystal release breaks something.
+  schedule:
+    - cron: "0 2 * * 1"
   workflow_dispatch:
 
 permissions:
